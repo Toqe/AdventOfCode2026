@@ -1,11 +1,12 @@
 ﻿public class Day5
 {
+    private const string demoInput = "[9] [*9] [/2] [1->9] [oct] [bksp]";
+
     public void Run1()
     {
         // what is the sum of every number reachable in at most three button presses?
 
         {
-            var demoInput = "[9] [*9] [/2] [1->9] [oct] [bksp]";
             var demoButtonActions = this.GetButtonActions(demoInput).ToList();
             var demoDistinctNumbers = this.GetDistinctNumbers(demoButtonActions);
             var demoResult = demoDistinctNumbers.Sum();
@@ -23,10 +24,24 @@
 
     public void Run2()
     {
+        // What is the sum of every number reachable in any number of button presses (numbers with at most four digits)?
+        {
+            var demoButtonActions = this.GetButtonActions(demoInput).ToList();
+            var demoDistinctNumbers = this.GetDistinctNumbers(demoButtonActions, Mode.Part2);
+            var demoResult = demoDistinctNumbers.Sum();
+            Console.WriteLine("demo result = " + demoResult);
+        }
 
+        {
+            var input = DataHelper.GetLines("day5.txt").First();
+            var buttonActions = this.GetButtonActions(input).ToList();
+            var distinctNumbers = this.GetDistinctNumbers(buttonActions, Mode.Part2);
+            var result = distinctNumbers.Sum();
+            Console.WriteLine("result = " + result);
+        }
     }
 
-    private HashSet<long> GetDistinctNumbers(List<Func<long, long>> buttonActions)
+    private HashSet<long> GetDistinctNumbers(List<Func<long, long>> buttonActions, Mode mode = Mode.Part1)
     {
         var todos = new HashSet<(long number, int buttonPressesLeft)> { (0, 3) };
         var done = new HashSet<(long number, int buttonPressesLeft)>();
@@ -42,11 +57,21 @@
                 foreach (var buttonAction in buttonActions)
                 {
                     var valueAfterAction = buttonAction(todo.number);
+
+                    if (mode == Mode.Part2 && valueAfterAction >= 10000)
+                    {
+                        continue;
+                    }
+
                     distinctNumbers.Add(valueAfterAction);
 
                     if (todo.buttonPressesLeft > 1)
                     {
-                        var newTodo = (valueAfterAction, todo.buttonPressesLeft - 1);
+                        var newButtonPressesLeft = mode == Mode.Part1
+                            ? todo.buttonPressesLeft - 1
+                            : todo.buttonPressesLeft;
+
+                        var newTodo = (valueAfterAction, newButtonPressesLeft);
 
                         if (!(done.Contains(newTodo) || todos.Contains(newTodo)))
                         {
@@ -122,5 +147,11 @@
 
             throw new InvalidOperationException($"unknown button: {button}");
         }
+    }
+
+    private enum Mode
+    {
+        Part1 = 1,
+        Part2 = 2,
     }
 }
