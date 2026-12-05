@@ -102,22 +102,29 @@ public class Day3
 
             for (var i = 1; i <= maxI; i++)
             {
-                if (!mapDict.Contains((x1 + i, y1)))
-                {
-                    continue;
-                }
+                var maxK = mode == Mode.Normal 
+                    ? 0 
+                    : maxX - x1 + maxY - y1;
 
-                if (!mapDict.Contains((x1, y1 + i)))
+                for (var k = 0; k <= maxK; k++)
                 {
-                    continue;
-                }
+                    if (!mapDict.Contains((x1 + i, y1 + k)))
+                    {
+                        continue;
+                    }
 
-                if (!mapDict.Contains((x1 + i, y1 + i)))
-                {
-                    continue;
-                }
+                    if (!mapDict.Contains((x1 - k, y1 + i)))
+                    {
+                        continue;
+                    }
 
-                result++;
+                    if (!mapDict.Contains((x1 + i - k, y1 + i + k)))
+                    {
+                        continue;
+                    }
+
+                    result++;
+                }
             }
         }
 
