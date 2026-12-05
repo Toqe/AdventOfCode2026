@@ -22,7 +22,26 @@
 
     public void Run2()
     {
+        var demoBarcode = @"rro??
+?g
+?g???
+??r?????
+??g?
+??
+yy?v?o
+???v
+b?g??
+?y??v?or
+????r?o
+??
+?????
+?r??v?r".Replace(Environment.NewLine, string.Empty);
 
+        Console.WriteLine(GetMinInstructions(demoBarcode) + " == 16");
+
+        var input = string.Join(string.Empty, DataHelper.GetLines("day4.txt"));
+        var result = GetMinInstructions(input);
+        Console.WriteLine("result = " + result);
     }
 
     private int GetMinInstructions(string input)
