@@ -1,4 +1,5 @@
-﻿using System.Text;
+﻿using System.Globalization;
+using System.Text;
 
 public class Day6
 {
@@ -41,15 +42,10 @@ public class Day6
 
             var demoInput = DataHelper.GetLines("day6demo.txt");
             var demoGraph = this.BuildGraph(demoInput);
-
-            //var demoMap = this.Map(demoGraph, demoLightPositions);
-            //this.WriteMapToFile(demoMap, @"c:\temp\day6-demo-map.txt");
-            //var pos = demoMap.FirstOrDefault(x => x.Value == 7).Key;
-            //Console.WriteLine("demo position of 7 is " + pos);
-
-            Console.WriteLine("demo d1 = " + this.GetGraphDistance(demoGraph, 1, 7));
-            Console.WriteLine("demo d2 = " + this.GetGraphDistance(demoGraph, 2, 7));
-            Console.WriteLine("demo d3 = " + this.GetGraphDistance(demoGraph, 3, 7));
+            var demoProjection = this.GetProjection(demoGraph, [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+            // this.PrintProjection(demoProjection, "/tmp/day6-demo.txt");
+            var demoResult = this.FixProjection(demoProjection, demoLightPositions, 7);
+            Console.WriteLine($"7 is at {demoResult}");
         }
 
         {
@@ -62,73 +58,140 @@ public class Day6
 
             var input = DataHelper.GetLines("day6.txt");
             var graph = this.BuildGraph(input);
-
-            //var map = this.Map(graph, lightPositions);
-            //this.WriteMapToFile(map, @"c:\temp\day6-map.txt");
-            //var pos = map.FirstOrDefault(x => x.Value == 2026).Key;
-            //Console.WriteLine("demo position of 2026 is " + pos);
-
-            Console.WriteLine("d1 = " + this.GetGraphDistance(graph, 1, 2026));
-            Console.WriteLine("d2 = " + this.GetGraphDistance(graph, 2, 2026));
-            Console.WriteLine("d3 = " + this.GetGraphDistance(graph, 3, 2026));
-
-            // then solve the system
-            //   |x1 - x2026| + |y1 - y2026| = d1
-            //   |x2 - x2026| + |y2 - y2026| = d2
-            //   |x3 - x2026| + |y3 - y2026| = d3
+            var projection = this.GetProjection(graph, [1, 2, 3, 2026]);
+            var result = this.FixProjection(projection, lightPositions, 2026);
+            Console.WriteLine($"2026 is at {result}");
         }
     }
 
-    private long GetGraphDistance(Dictionary<long, HashSet<long>> graph, long start, long target)
+    private (long x, long y) FixProjection(
+        List<(long node, long x, long y)> projection,
+        Dictionary<long, (long x, long y)> lightPositions,
+        long targetNode)
     {
-        var todos = new HashSet<(long node, long distance)> { (start, 0) };
-        var visitedWithDistances = new Dictionary<long, long> { { start, 0 } };
+        var firstLightPosition = lightPositions.First();
+        var otherLightPositions = lightPositions.Skip(1).ToList();
+        var firstLightPositionInOriginalProjection = projection.First(x => x.node == firstLightPosition.Key);
+        var deltaX = firstLightPosition.Value.x - firstLightPositionInOriginalProjection.x;
+        var deltaY = firstLightPosition.Value.y - firstLightPositionInOriginalProjection.y;
+        var flipOptions = new List<bool> { false, true };
+        var rotateOptions = new List<int> { 0, 90, 180, 270 };
 
-        while (todos.Any())
+        foreach (var flipX in flipOptions)
         {
-            var todo = todos.First();
-            todos.Remove(todo);
-            var neighbours = graph[todo.node];
-            var newDistance = todo.distance + 1;
-
-            foreach (var neighbour in neighbours)
+            foreach (var flipY in flipOptions)
             {
-                if (!visitedWithDistances.ContainsKey(neighbour) || newDistance < visitedWithDistances[neighbour])
+                foreach (var rotationDegrees in rotateOptions)
                 {
-                    todos.Add((neighbour, newDistance));
-                    visitedWithDistances[neighbour] = newDistance;
+                    var matchesAllOtherLights = true;
+
+                    foreach (var otherLightPosition in lightPositions)
+                    {
+                        var otherLightPositionInOriginalProjection = projection.First(x => x.node == otherLightPosition.Key);
+
+                        var (x, y) = this.Transform(
+                            otherLightPositionInOriginalProjection.x,
+                            otherLightPositionInOriginalProjection.y,
+                            deltaX,
+                            deltaY,
+                            flipX,
+                            flipY,
+                            rotationDegrees,
+                            firstLightPosition.Value);
+
+
+                        if (otherLightPosition.Value.x != x || otherLightPosition.Value.y != y)
+                        {
+                            if (otherLightPosition.Key == firstLightPosition.Key)
+                            {
+                                throw new InvalidOperationException();
+                            }
+
+                            matchesAllOtherLights = false;
+                            break;
+                        }
+                    }
+
+                    if (matchesAllOtherLights)
+                    {
+                        var targetNodeProject = projection.First(x => x.node == targetNode);
+
+                        return this.Transform(
+                            targetNodeProject.x, 
+                            targetNodeProject.y,
+                            deltaX,
+                            deltaY,
+                            flipX,
+                            flipY,
+                            rotationDegrees,
+                            firstLightPosition.Value);
+                    }
                 }
             }
         }
 
-        return visitedWithDistances[target];
+        throw new InvalidOperationException();
     }
 
-    private void WriteMapToFile(Dictionary<(long x, long y), long> map, string filename)
+    private (long x, long y) Transform(
+        long x,
+        long y,
+        long deltaX,
+        long deltaY,
+        bool flipX,
+        bool flipY,
+        int rotationDegrees,
+        (long x, long y) firstLightPosition)
     {
-        var xs = map.Select(x => x.Key.x);
-        var ys = map.Select(x => x.Key.y);
+        x = x + deltaX;
+        y = y + deltaY;
+
+        if (flipX)
+        {
+            var fx = x - firstLightPosition.x;
+            x = firstLightPosition.x - fx;
+        }
+
+        if (flipY)
+        {
+            var fy = y - firstLightPosition.y;
+            y = firstLightPosition.y - fy;
+        }
+
+        // rotate by rotationDegrees around firstLightPosition
+        var dx = x - firstLightPosition.x;
+        var dy = y - firstLightPosition.y;
+
+        (x, y) = rotationDegrees switch
+        {
+            0 => (x, y),
+            90 => (firstLightPosition.x - dy, firstLightPosition.y + dx),
+            180 => (firstLightPosition.x - dx, firstLightPosition.y - dy),
+            270 => (firstLightPosition.x + dy, firstLightPosition.y - dx),
+            _ => throw new InvalidOperationException($"unsupported rotation {rotationDegrees}"),
+        };
+
+        return (x, y);
+    }
+
+    private void PrintProjection(List<(long node, long x, long y)> projection, string filename)
+    {
+        var xs = projection.Select(x => x.x);
+        var ys = projection.Select(x => x.y);
         var minX = xs.Min();
         var maxX = xs.Max();
         var minY = ys.Min();
         var maxY = ys.Max();
-        var maxValue = map.Values.Max();
-        var maxValueLength = maxValue.ToString().Length;
-
+        var maxNode = projection.Select(x => x.node).Max();
+        var maxNodeLength = maxNode.ToString(CultureInfo.InvariantCulture).Length;
         var result = new StringBuilder();
 
         for (var y = minY; y <= maxY; y++)
         {
             for (var x = minX; x <= maxX; x++)
             {
-                if (map.TryGetValue((x, y), out var value))
-                {
-                    result.Append(value.ToString().PadLeft(maxValueLength + 2));
-                }
-                else
-                {
-                    result.Append(string.Empty.PadLeft(maxValueLength + 2));
-                }
+                var node = projection.First(z => z.x == x && z.y == y).node;
+                result.Append(node.ToString(CultureInfo.InvariantCulture).PadLeft(maxNodeLength + 1));
             }
 
             result.AppendLine();
@@ -142,192 +205,148 @@ public class Day6
         File.WriteAllText(filename, result.ToString());
     }
 
-    private Dictionary<(long x, long y), long> Map(Dictionary<long, HashSet<long>> graph, Dictionary<long, (long x, long y)> lightPositions)
+    private List<(long node, long x, long y)> GetProjection(
+        Dictionary<long, HashSet<long>> graph,
+        List<long> relevantNodes)
     {
-        var startNode = graph.OrderByDescending(x => x.Value.Count).First().Key;
-        var start = (x: 0L, y: 0L, node: startNode);
+        // Map out starting with a randomly picked corner n1 and placing n1 as (0,0) on the grid.
+        // Then find the other corners n2 and n3 and put them also on the grid.
+        // n1------n2
+        // |
+        // |
+        // |
+        // n3
 
-        var result = new Dictionary<(long x, long y), long> { { (start.x, start.y), start.node } };
-        var resultNodes = new HashSet<long> { start.node };
-        var minX = start.x;
-        var maxX = start.x;
-        var minY = start.y;
-        var maxY = start.y;
-        var todos = new List<(long x, long y, long node)> { start };
+        var corners = graph.Where(x => x.Value.Count == 2).ToList();
+        var n1 = corners[0];
+        var n1EdgeDistances = this.GetGraphDistances(graph, n1.Key, 3);
 
-        while (todos.Any())
+        var otherCorners = corners.OrderBy(x => n1EdgeDistances[x.Key]).ToList();
+        var n2 = otherCorners[1];
+        var n3 = otherCorners[2];
+
+        // lay out the edge nodes
+
+        var n2EdgeDistances = this.GetGraphDistances(graph, n2.Key, 3);
+        var n3EdgeDistances = this.GetGraphDistances(graph, n3.Key, 3);
+
+        // the border of an n x n grid has 4 * (n - 1) nodes
+        var sideLength = n1EdgeDistances.Count / 4 + 1;
+        var xEdgeNodes = new long[sideLength];
+        var yEdgeNodes = new long[sideLength];
+        xEdgeNodes[0] = n1.Key;
+        xEdgeNodes[xEdgeNodes.Length - 1] = n2.Key;
+        yEdgeNodes[0] = n1.Key;
+        yEdgeNodes[yEdgeNodes.Length - 1] = n3.Key;
+
+        for (var i = 1; i < Math.Max(xEdgeNodes.Length - 1, yEdgeNodes.Length - 1); i++)
         {
-            todos = todos.OrderByDescending(x => graph[x.node].Count).ToList();
+            var nodes = n1EdgeDistances.Where(x => x.Value == i);
 
-            var todo = todos[0];
-            todos.RemoveAt(0);
-            var node = todo.node;
-            var x = todo.x;
-            var y = todo.y;
-            var otherNodes = graph[node];
-
-            while (otherNodes.Where(x => !resultNodes.Contains(x)).Any())
+            foreach (var node in nodes)
             {
-                var otherNodesTodo = otherNodes.Where(x => !resultNodes.Contains(x)).ToList();
-                var otherNode = otherNodesTodo.First();
+                var n2Distance = n2EdgeDistances[node.Key];
+                var n3Distance = n3EdgeDistances[node.Key];
 
-                void Place(long node, (long x, long y) position)
+                if (n2Distance < n3Distance)
                 {
-                    result.Add(position, node);
-                    resultNodes.Add(node);
-                    todos.Add((position.x, position.y, node));
-                    otherNodesTodo.Remove(otherNode);
-                    minX = Math.Min(minX, position.x);
-                    maxX = Math.Max(maxX, position.x);
-                    minY = Math.Min(minY, position.y);
-                    maxY = Math.Max(maxY, position.y);
-                }
-
-                void TryPlace(long node, (long x, long y) position1, (long x, long y) position2)
-                {
-                    if ((result.TryGetValue(position1, out var nodeOnPosition1) && nodeOnPosition1 == node)
-                        || (result.TryGetValue(position2, out var nodeOnPosition2) && nodeOnPosition2 == node))
-                    {
-                        // node is already positioned
-                        return;
-                    }
-
-                    if (!result.TryGetValue(position1, out var _))
-                    {
-                        // use position1
-                        Place(node, position1);
-                    }
-
-                    if (!result.TryGetValue(position2, out var _))
-                    {
-                        // use position2
-                        Place(node, position2);
-                    }
-
-                    throw new InvalidOperationException($"node can't be positioned, neither in {position1} nor {position2}");
-                }
-
-                if (otherNodesTodo.Count() == 4)
-                {
-                    // nothing has been placed, yet, we can decide freely, so we pick left
-                    Place(otherNode, (x - 1, y));
+                    xEdgeNodes[i] = node.Key;
                 }
                 else
                 {
-                    var otherNodeNeighbours = graph[node];
-
-                    var leftPosition = (x - 1, y);
-                    var rightPosition = (x + 1, y);
-                    var belowPosition = (x, y + 1);
-                    var abovePosition = (x, y - 1);
-
-                    var mustNotPlaceLeft = otherNodes.Count < 4 && x - 1 < minX;
-                    var mustNotPlaceRight = otherNodes.Count < 4 && x + 1 > maxX;
-                    var mustNotPlaceAbove = otherNodes.Count < 4 && y - 1 < minY;
-                    var mustNotPlaceBelow = otherNodes.Count < 4 && y + 1 > maxY;
-
-                    // get surrounding node with shared neighbour
-
-                    if (result.TryGetValue(leftPosition, out var leftNeighbour) && graph[leftNeighbour].Intersect(otherNodeNeighbours).Any())
-                    {
-                        // left neighbour shares a node, so we need to place the otherNode above or below
-
-                        if (mustNotPlaceAbove)
-                        {
-                            Place(otherNode, belowPosition);
-                        }
-                        else if (mustNotPlaceBelow)
-                        {
-                            Place(otherNode, abovePosition);
-                        }
-                        else
-                        {
-                            TryPlace(otherNode, abovePosition, belowPosition);
-                        }
-                    }
-                    else if (result.TryGetValue(rightPosition, out var rightNeighbour) && graph[rightNeighbour].Intersect(otherNodeNeighbours).Any())
-                    {
-                        // right neighbour shares a node, so we need to place the otherNode above or below
-
-                        if (mustNotPlaceAbove)
-                        {
-                            Place(otherNode, belowPosition);
-                        }
-                        else if (mustNotPlaceBelow)
-                        {
-                            Place(otherNode, abovePosition);
-                        }
-                        else
-                        {
-                            TryPlace(otherNode, abovePosition, belowPosition);
-                        }
-                    }
-                    else if (result.TryGetValue(belowPosition, out var belowNeighbour) && graph[belowNeighbour].Intersect(otherNodeNeighbours).Any())
-                    {
-                        // below neighbour shares a node, so we need to place the otherNode left or right
-
-                        if (mustNotPlaceLeft)
-                        {
-                            Place(otherNode, rightPosition);
-                        }
-                        else if (mustNotPlaceRight)
-                        {
-                            Place(otherNode, leftPosition);
-                        }
-                        else
-                        {
-                            TryPlace(otherNode, leftPosition, rightPosition);
-                        }
-                    }
-                    else if (result.TryGetValue(abovePosition, out var aboveNeighbour) && graph[aboveNeighbour].Intersect(otherNodeNeighbours).Any())
-                    {
-                        // above neighbour shares a node, so we need to place the otherNode left or right
-
-                        if (mustNotPlaceLeft)
-                        {
-                            Place(otherNode, rightPosition);
-                        }
-                        else if (mustNotPlaceRight)
-                        {
-                            Place(otherNode, leftPosition);
-                        }
-                        else
-                        {
-                            TryPlace(otherNode, leftPosition, rightPosition);
-                        }
-                    }
-                    else
-                    {
-                        // no surrounding node with shared neighbour found, so we can still place freely whereever there is space
-
-                        if (!mustNotPlaceLeft && !result.TryGetValue(leftPosition, out var _))
-                        {
-                            Place(otherNode, leftPosition);
-                        }
-                        else if (!mustNotPlaceRight && !result.TryGetValue(rightPosition, out var _))
-                        {
-                            Place(otherNode, rightPosition);
-                        }
-                        else if (!mustNotPlaceBelow && !result.TryGetValue(belowPosition, out var _))
-                        {
-                            Place(otherNode, belowPosition);
-                        }
-                        else if (!mustNotPlaceAbove && !result.TryGetValue(abovePosition, out var _))
-                        {
-                            Place(otherNode, abovePosition);
-                        }
-                        else
-                        {
-                            throw new InvalidOperationException($"no position found for node {otherNode}");
-                        }
-                    }
+                    yEdgeNodes[i] = node.Key;
                 }
-
-                resultNodes.Add(node);
             }
         }
 
+        // for (var x = 0; x < xEdgeNodes.Length; x++)
+        // {
+        //     Console.Write(xEdgeNodes[x] + " ");
+        // }
+
+        // Console.WriteLine();
+
+        // for (var y = 1; y < yEdgeNodes.Length; y++)
+        // {
+        //     Console.WriteLine(yEdgeNodes[y]);
+        // }
+
+        // find the coordinates for the relevant points
+
+        var xDistances = new List<(long node, long x, long distance)>();
+
+        for (var x = 0; x < xEdgeNodes.Length; x++)
+        {
+            var distances = this.GetGraphDistances(graph, xEdgeNodes[x], 4);
+            
+            foreach (var relevantNode in relevantNodes)
+            {
+                var distance = distances[relevantNode];
+                xDistances.Add((relevantNode, x, distance));
+            }
+        }
+
+        var yDistances = new List<(long node, long y, long distance)>();
+
+        for (var y = 0; y < yEdgeNodes.Length; y++)
+        {
+            var distances = this.GetGraphDistances(graph, yEdgeNodes[y], 4);
+            
+            foreach (var relevantNode in relevantNodes)
+            {
+                var distance = distances[relevantNode];
+                yDistances.Add((relevantNode, y, distance));
+            }
+        }
+
+        var result = new List<(long node, long x, long y)>();
+
+        foreach (var relevantNode in relevantNodes)
+        {
+            var x = xDistances
+                .Where(x => x.node == relevantNode)
+                .OrderBy(x => x.distance)
+                .First().x;
+
+            var y = yDistances
+                .Where(x => x.node == relevantNode)
+                .OrderBy(x => x.distance)
+                .First().y;
+
+            result.Add((relevantNode, x, y));
+        }
+
         return result;
+    }
+
+    private Dictionary<long, long> GetGraphDistances(Dictionary<long, HashSet<long>> graph, long start, int maxNeighboursFilter)
+    {
+        var todos = new HashSet<(long node, long distance)> { (start, 0) };
+        var visitedWithDistances = new Dictionary<long, long> { { start, 0 } };
+
+        while (todos.Any())
+        {
+            var todo = todos.First();
+            todos.Remove(todo);
+            var neighbours = graph[todo.node];
+            var newDistance = todo.distance + 1;
+
+            foreach (var neighbour in neighbours)
+            {
+                if (graph[neighbour].Count > maxNeighboursFilter)
+                {
+                    continue;
+                }
+
+                if (!visitedWithDistances.ContainsKey(neighbour) || newDistance < visitedWithDistances[neighbour])
+                {
+                    todos.Add((neighbour, newDistance));
+                    visitedWithDistances[neighbour] = newDistance;
+                }
+            }
+        }
+
+        return visitedWithDistances;
     }
 
     private void PruneOuterNodes(Dictionary<long, HashSet<long>> graph)
