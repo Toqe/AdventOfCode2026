@@ -3,8 +3,6 @@ using System.Text.RegularExpressions;
 
 public class Day7
 {
-    private readonly Random random = new();
-
     public void Run1()
     {
         {
@@ -24,12 +22,18 @@ public class Day7
 
     public void Run2()
     {
+        var data = DataHelper.GetLines("day7.txt");
+        var locations = this.Parse(data, addAdditionalRules: true);
+        
+        foreach (var location in locations)
         {
-            var data = DataHelper.GetLines("day7.txt");
-            var locations = this.Parse(data, addAdditionalRules: true);
-            var xLocation = this.FindLocationPart2(locations, "X", [], []);
-            Console.WriteLine($"X is at {xLocation}");
+            foreach (var entry in location.Value)
+            {
+                Console.WriteLine(entry.Equations());
+            }
         }
+
+        // then just solve the equations with a solver and find (XX, XY) ... -.-
     }
 
     private (long x, long y) FindLocation(
@@ -47,113 +51,11 @@ public class Day7
             _ => throw new InvalidOperationException($"Type {entry.Type} is unknown"),
         };
     }
-
-    private (long x, long y)? FindLocationPart2(
-        Dictionary<string, List<LocationDescription>> locations,
-        string target,
-        HashSet<Guid> alreadyVisited,
-        Dictionary<string, (long x, long y)?> cache)
-    {
-        if (cache.ContainsKey(target))
-        {
-            return cache[target];
-        }
-
-        Console.WriteLine($"looking for {target}");
-
-        if (!locations.ContainsKey(target))
-        {
-            return null;
-        }
-
-        foreach (var entry in locations[target].OrderBy(x => random.Next()))
-        {
-            if (alreadyVisited.Contains(entry.Id))
-            {
-                continue;
-            }
-
-            Console.WriteLine($"evaluating {entry}");
-
-            var newAlreadyVisited = new HashSet<Guid>(alreadyVisited.Append(entry.Id));
-
-            switch (entry.Type)
-            {
-                case LocationDescriptionType.IsAt:
-                {
-                    cache[entry.Name] = entry.Coordinates;
-                    return entry.Coordinates;
-                }
-
-                case LocationDescriptionType.IsRelativeTo:
-                {
-                    var otherLocation = this.FindLocationPart2(locations, entry.OtherName, newAlreadyVisited, cache);
-
-                    if (otherLocation == null)
-                    {
-                        continue;
-                    } 
-                    
-                    var result = this.Add(otherLocation.Value, entry.Coordinates);
-                    cache[entry.Name] = result;
-                    return result;
-                }
-
-                case LocationDescriptionType.IsBetween:
-                {
-                    var otherLocation1 = this.FindLocationPart2(locations, entry.OtherName, newAlreadyVisited, cache);
-                    var otherLocation2 = this.FindLocationPart2(locations, entry.OtherName2, newAlreadyVisited, cache);
-
-                    if (otherLocation1 == null || otherLocation2 == null)
-                    {
-                        continue;
-                    }
-
-                    var result = this.Between(otherLocation1.Value, otherLocation2.Value);
-                    cache[entry.Name] = result;
-                    return result;
-                }
-
-                case LocationDescriptionType.IsDoubleWay:
-                {
-                    var otherLocation1 = this.FindLocationPart2(locations, entry.OtherName, newAlreadyVisited, cache);
-
-                    if (otherLocation1 == null)
-                    {
-                        continue;
-                    }
-
-                    var otherLocation2 = this.FindLocationPart2(locations, entry.OtherName2, newAlreadyVisited, cache);
-
-                    if (otherLocation2 == null)
-                    {
-                        continue;
-                    }
-
-                    var result = this.Double(otherLocation1.Value, otherLocation2.Value);
-                    cache[entry.Name] = result;
-                    return result;
-                }
-
-                default:
-                    throw new InvalidOperationException($"Type {entry.Type} is unknown");
-            }
-        }
-
-        return null;
-    }
-
     private (long x, long y) Add((long x, long y) a, (long x, long y) b)
         => (a.x + b.x, a.y + b.y);
 
     private (long x, long y) Between((long x, long y) a, (long x, long y) b)
         => ((a.x + b.x) / 2, (a.y + b.y) / 2);
-
-    private (long x, long y) Double((long x, long y) a, (long x, long y) b)
-        => (2 * b.x - a.x, 2 * b.y - a.y);
-
-    private (long x, long y) Negate((long x, long y) a)
-        => (-a.x, -a.y);
 
     private Dictionary<string, List<LocationDescription>> Parse(string[] lines, bool addAdditionalRules = false)
     {
@@ -203,19 +105,6 @@ public class Day7
 
                 AddResultItem(resultItem);
 
-                if (addAdditionalRules)
-                {
-                    resultItem = new LocationDescription
-                    {
-                        Name = isRelativeToMatch.Groups[4].Value,
-                        Type = LocationDescriptionType.IsRelativeTo,
-                        Coordinates = this.Negate((long.Parse(isRelativeToMatch.Groups[2].Value), long.Parse(isRelativeToMatch.Groups[3].Value))),
-                        OtherName = isRelativeToMatch.Groups[1].Value,
-                    };
-
-                    AddResultItem(resultItem);
-                }
-
                 continue;
             }
             else if (isBetweenMatch.Success)
@@ -230,29 +119,6 @@ public class Day7
 
                 AddResultItem(resultItem);
 
-                if (addAdditionalRules)
-                {
-                    resultItem = new LocationDescription
-                    {
-                        Name = isBetweenMatch.Groups[3].Value,
-                        Type = LocationDescriptionType.IsDoubleWay,
-                        OtherName = isBetweenMatch.Groups[2].Value,
-                        OtherName2 = isBetweenMatch.Groups[1].Value,
-                    };
-
-                    AddResultItem(resultItem);
-
-                    resultItem = new LocationDescription
-                    {
-                        Name = isBetweenMatch.Groups[2].Value,
-                        Type = LocationDescriptionType.IsDoubleWay,
-                        OtherName = isBetweenMatch.Groups[3].Value,
-                        OtherName2 = isBetweenMatch.Groups[1].Value,
-                    };
-
-                    AddResultItem(resultItem);
-                }
-
                 continue;
             }
             else
@@ -266,8 +132,6 @@ public class Day7
 
     private class LocationDescription
     {
-        public Guid Id { get; } = Guid.NewGuid();
-
         public string Name { get; set; }
 
         public LocationDescriptionType Type { get; set; }
@@ -285,7 +149,17 @@ public class Day7
                 LocationDescriptionType.IsAt => $"{this.Name} is at {this.Coordinates}",
                 LocationDescriptionType.IsRelativeTo => $"{this.Name} is {this.Coordinates} from {this.OtherName}",
                 LocationDescriptionType.IsBetween => $"{this.Name} is between {this.OtherName} and {this.OtherName2}",
-                LocationDescriptionType.IsDoubleWay => $"{this.Name} is double the way from {this.OtherName} to {this.OtherName2}",
+                _ => throw new InvalidOperationException($"Type {this.Type} is unknown"),
+            };
+        }
+
+        public string Equations()
+        {
+            return this.Type switch
+            {
+                LocationDescriptionType.IsAt => $"{this.Name}X = {this.Coordinates.x}\n{this.Name}Y = {this.Coordinates.y}",
+                LocationDescriptionType.IsRelativeTo => $"{this.Name}X = {this.OtherName}X + {this.Coordinates.x}\n{this.Name}Y = {this.OtherName}Y + {this.Coordinates.y}",
+                LocationDescriptionType.IsBetween => $"{this.Name}X = ({this.OtherName}X + {this.OtherName2}X) / 2\n{this.Name}Y = ({this.OtherName}Y + {this.OtherName2}Y) / 2",
                 _ => throw new InvalidOperationException($"Type {this.Type} is unknown"),
             };
         }
@@ -296,6 +170,5 @@ public class Day7
         IsAt,
         IsRelativeTo,
         IsBetween,
-        IsDoubleWay,
     }
 }
