@@ -48,6 +48,16 @@ public class Day8
         return result.ToString();
     }
 
+    // idea: define a xseed infinitely long string, l = length of seed
+    //   step 0: xseed[0..l-1] = seed
+    //   step 1: xseed[l] = xseed[0]
+    //   step 2: xseed[l+1..l+2] = xseed[2..1]
+    //   step 3: xseed[l+3..l+5] = xseed[4..2]
+    //   step 4: xseed[l+6..l+9] = xseed[6..3]
+    //   step 5: xseed[l+10..l+14] = xseed[8..4]
+    // so you< can determine, in which step targetIndex lies and which index it is in there and then track back
+    // to a previous index. if you do that long enough you'll end up in the seed.
+    // this algorithm can be improved by calculating the step using gauss summation formula sum(1..n) = n(n+1)/2
     private char FindChar(long targetIndex, string seed, int seedLength)
     {
         if (targetIndex < seedLength)
