@@ -71,10 +71,18 @@ LJLJL----J";
         var demoCircuit1 = this.ToCircuit(demoCircuit1Input.Split(Environment.NewLine));
         var demoCircuit1Deduced = this.Deduce(demoCircuit1);
         this.Print(demoCircuit1Deduced);
-        // var demoCircuit1Closed = this.CloseLoop(demoCircuit1Deduced);
-        // this.Print(demoCircuit1Closed);
-        // var demoResult = this.GetPrintTime(demoCircuit1Closed);
-        // Console.WriteLine("demo result = " + demoResult);
+        var demoCircuit1Closed = this.CloseLoop(demoCircuit1Deduced);
+        this.Print(demoCircuit1Closed);
+        var demoResult = this.GetPrintTime(demoCircuit1Closed);
+        Console.WriteLine("demo result = " + demoResult);
+
+        var demoCircuit3 = this.ToCircuit(demoCircuit3Input.Split(Environment.NewLine));
+        var demoCircuit3Deduced = this.Deduce(demoCircuit3);
+        this.Print(demoCircuit3Deduced);
+        var demoCircuit3Closed = this.CloseLoop(demoCircuit3Deduced);
+        this.Print(demoCircuit3Closed);
+        var demoResult3 = this.GetPrintTime(demoCircuit3Closed);
+        Console.WriteLine("demo result 3 = " + demoResult3);
 
         var circuit = this.ToCircuit(DataHelper.GetLines("day9.txt"));
         var deducedCircuit = this.Deduce(circuit);
@@ -85,24 +93,13 @@ LJLJL----J";
         this.Print(closedCircuit);
         Console.WriteLine();
 
-        // var result = this.GetPrintTime(closedCircuit);
-        // Console.WriteLine("result = " + result);
+        var result = this.GetPrintTime(closedCircuit);
+        Console.WriteLine("result = " + result);
     }
 
     private char[][] Deduce(char[][] originalCircuit)
     {
-        var circuit = new char[originalCircuit.Length][];
-
-        for (var y = 0; y < originalCircuit.Length; y++)
-        {
-            circuit[y] = new char[originalCircuit[y].Length];
-
-            for (var x = 0; x < originalCircuit[y].Length; x++)
-            {
-                circuit[y][x] = originalCircuit[y][x];
-            }
-        }
-
+        var circuit = this.Copy(originalCircuit);
         var todos = new List<(int x, int y)>();
         var height = circuit.Length;
         var width = circuit[0].Length;
@@ -136,7 +133,7 @@ LJLJL----J";
                     todos.Add((x, y - 1));
                 }
 
-                if (y < width - 1 && circuit[y + 1][x] == '.')
+                if (y < height - 1 && circuit[y + 1][x] == '.')
                 {
                     todos.Add((x, y + 1));
                 }
@@ -161,7 +158,7 @@ LJLJL----J";
         return circuit;
     }
 
-    private char[][] CloseLoop(char[][] originalCircuit)
+    private char[][] Copy(char[][] originalCircuit)
     {
         var circuit = new char[originalCircuit.Length][];
 
@@ -175,134 +172,190 @@ LJLJL----J";
             }
         }
 
-        var todos = new List<(int x, int y)>();
+        return circuit;
+    }
+
+    private char[][] CloseLoop(char[][] originalCircuit)
+    {
+        var circuit = new char[originalCircuit.Length][];
+        int loopTarget = 0;
+
+        for (var y = 0; y < originalCircuit.Length; y++)
+        {
+            circuit[y] = new char[originalCircuit[y].Length];
+
+            for (var x = 0; x < originalCircuit[y].Length; x++)
+            {
+                circuit[y][x] = originalCircuit[y][x];
+                loopTarget += circuit[y][x] == '#' ? 0 : 1;
+            }
+        }
+
         var height = circuit.Length;
         var width = circuit[0].Length;
 
-        void Process(int x, int y, bool start = false, List<(int x, int y, PossibleWays pw)> set = null)
+        (Outcome outcome, char[][] circuit) TestCircuits(char[][] circuit, int maxDepth)
         {
-            if (start)
-            {
-                set = new List<(int x, int y, PossibleWays pw)>();
-            }
+            var somethingChanged = false;
 
-            set.Add((x, y, PossibleWays.Parse(circuit, x, y, width, height)));
-
-            if (x < width - 1 && circuit[y][x + 1] == '.')
+            for (var y = 0; y < height; y++)
             {
-                Process(x + 1, y, start: false, set);
-            }
-
-            if (y < width - 1)
-            {
-                if (circuit[y + 1][x] == '.')
+                for (var x = 0; x < width; x++)
                 {
-                    Process(x, y + 1, start: false, set);
-                }
-
-                if (x > 0 && circuit[y + 1][x - 1] == '.')
-                {
-                    Process(x - 1, y + 1, start: false, set);
-                }
-
-                if (x < width - 1 && circuit[y + 1][x + 1] == '.')
-                {
-                    Process(x + 1, y + 1, start: false, set);
-                }
-            }
-
-            if (start)
-            {
-                Console.WriteLine($"processing ({x},{y}) with {set.Count} tiles");
-                var solutions = FindSolutions(set, new Dictionary<(int x, int y), char>()).ToList();
-                Console.WriteLine($"found {solutions.Count} solutions");
-            }
-        }
-
-        IEnumerable<Dictionary<(int x, int y), char>> FindSolutions(
-            IEnumerable<(int x, int y, PossibleWays pw)> set,
-            Dictionary<(int x, int y), char> overrides)
-        {
-            if (!set.Any())
-            {
-                yield return overrides;
-                yield break;
-            }
-
-            var trace = set.OrderBy(x => x.pw.PossibleWaysCount).First();
-
-            foreach (var possibleTrace in trace.pw.PossibleTraces())
-            {
-                var newOverrides = new Dictionary<(int x, int y), char>(overrides);
-                newOverrides.Add((trace.x, trace.y), possibleTrace);
-
-                var minX = Math.Max(0, trace.x - 1);
-                var maxX = Math.Min(width - 1, trace.x + 1);
-                var minY = Math.Max(0, trace.y - 1);
-                var maxY = Math.Min(height - 1, trace.y + 1);
-
-                var newSet = set
-                    .Where(item => !(item.x == trace.x && item.y == trace.y));
-
-                for (var y = minY; y <= maxY; y++)
-                {
-                    for (var x = minX; x <= maxX; x++)
+                    if (circuit[y][x] == '.')
                     {
-                        if (!newSet.Any(item => item.x == x && item.y == y))
-                        {
-                            continue;
-                        }
-                        
-                        char? leftTrace = x > 0 ? circuit[y][x - 1] : null;
-                        char? rightTrace = x < width - 1 ? circuit[y][x + 1] : null;
-                        char? aboveTrace = y > 0 ? circuit[y - 1][x] : null;
-                        char? belowTrace = y < height - 1 ? circuit[y + 1][x] : null;
+                        char[][] withoutSmallLoop = null;
+                        var openCount = 0;
 
-                        if (newOverrides.TryGetValue((x - 1, y), out var leftTraceX))
+                        foreach (var trace in PossibleWays.Parse(circuit, x, y, width, height).PossibleTraces())
                         {
-                            leftTrace = leftTraceX;
+                            var copy = this.Copy(circuit);
+                            copy[y][x] = trace;
+                            var deducedCopy = this.Deduce(copy);
+
+                            if (this.HasDeadCell(deducedCopy, width, height))
+                            {
+                                continue;
+                            }
+
+                            if (maxDepth > 1)
+                            {
+                                var inner = TestCircuits(deducedCopy, maxDepth - 1);
+
+                                if (inner.outcome == Outcome.Contradiction)
+                                {
+                                    continue;
+                                }
+
+                                if (inner.outcome == Outcome.Solved)
+                                {
+                                    return inner;
+                                }
+
+                                if (inner.outcome == Outcome.Progress)
+                                {
+                                    deducedCopy = inner.circuit;
+                                }
+                            }
+
+                            var loop = this.CountLoop(deducedCopy, x, y);
+
+                            if (loop == loopTarget)
+                            {
+                                return (Outcome.Solved, deducedCopy);
+                            }
+
+                            if (loop == null)
+                            {
+                                openCount++;
+                                withoutSmallLoop = deducedCopy;
+                            }
                         }
 
-                        if (newOverrides.TryGetValue((x + 1, y), out var rightTraceX))
+                        if (openCount == 0)
                         {
-                            rightTrace = rightTraceX;
+                            return (Outcome.Contradiction, circuit);
                         }
 
-                        if (newOverrides.TryGetValue((x, y - 1), out var aboveTraceX))
+                        if (openCount == 1)
                         {
-                            aboveTrace = aboveTraceX;
+                            circuit = withoutSmallLoop;
+                            somethingChanged = true;
                         }
-
-                        if (newOverrides.TryGetValue((x, y + 1), out var belowTraceX))
-                        {
-                            belowTrace = belowTraceX;
-                        }
-
-                        newSet = newSet.Where(item => !(item.x == x && item.y == y));
-                        var newPw = PossibleWays.Parse(leftTrace, rightTrace, aboveTrace, belowTrace);
-                        newSet = newSet.Append((x, y, newPw));
                     }
                 }
-
-                foreach (var solution in FindSolutions(newSet.ToList(), newOverrides))
-                {
-                    yield return solution;
-                }
             }
+
+            return (somethingChanged ? Outcome.Progress : Outcome.NoProgress, circuit);
         }
 
+        const int maxDepth = 3;
+        var depth = 1;
+
+        while (true)
+        {
+            var result = TestCircuits(circuit, depth);
+
+            switch (result.outcome)
+            {
+                case Outcome.Solved:
+                    return result.circuit;
+                case Outcome.Progress:
+                    circuit = result.circuit;
+                    depth = 1;
+                    break;
+                case Outcome.NoProgress:
+                    // testing single traces doesn't get us further, test combinations of multiple traces
+                    if (depth == maxDepth)
+                    {
+                        this.Print(circuit);
+                        throw new InvalidOperationException($"no progress at depth {maxDepth}");
+                    }
+
+                    depth++;
+                    break;
+                case Outcome.Contradiction:
+                    throw new InvalidOperationException("input circuit has no valid solution");
+            }
+        }
+    }
+
+    private enum Outcome
+    {
+        Solved,
+        Progress,
+        NoProgress,
+        Contradiction,
+    }
+
+    private bool HasDeadCell(char[][] circuit, int width, int height)
+    {
         for (var y = 0; y < height; y++)
         {
             for (var x = 0; x < width; x++)
             {
-                if (circuit[y][x] == '.')
+                if (circuit[y][x] == '.' && !PossibleWays.Parse(circuit, x, y, width, height).PossibleTraces().Any())
                 {
-                    Process(x, y, start: true);
+                    return true;
                 }
             }
         }
 
-        return circuit;
+        return false;
+    }
+
+    private int? CountLoop(char[][] circuit, int x, int y)
+    {
+        var visited = new HashSet<(int x, int y)>();
+        var lastX = x - 1;
+        var lastY = y;
+        
+        while(true)
+        {
+            if (visited.Contains((x,y)))
+            {
+                return visited.Count;
+            }
+
+            visited.Add((x,y));
+
+            var prevX = x;
+            var prevY = y;
+
+            switch (circuit[y][x])
+            {
+                case '7': if (lastX < x) y++; else x--; break;
+                case 'F': if (lastX > x) y++; else x++; break;
+                case 'L': if (lastX > x) y--; else x++; break;
+                case 'J': if (lastX < x) y--; else x--; break;
+                case '-': if (lastX < x) x++; else x--; break;
+                case '|': if (lastY < y) y++; else y--; break;
+                default: return null;
+            }
+
+            lastX = prevX;
+            lastY = prevY;
+        }
     }
 
     private char[][] ToCircuit(string[] lines)
