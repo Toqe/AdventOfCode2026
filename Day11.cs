@@ -40,16 +40,56 @@ public class Day11
 
     private long ReverseEval(long output, List<Instruction> instructions)
     {
-        var outputs = Enumerable.Repeat(output, 1);
+        var outputs = Enumerable.Repeat((output, output), 1);
 
         for (var i = instructions.Count - 1; i >= 0; i--)
         {
             outputs = instructions[i].WhatProduces(outputs).ToHashSet();
-            Console.WriteLine(string.Join(" ", outputs.ToHashSet().OrderBy(x => x)));
-            Console.WriteLine();
+            outputs = this.ConsolidateIntervals(outputs);
+            Console.WriteLine("(" + i + ") " + instructions[i] + " -> " + outputs.Count());
+            // Console.WriteLine(string.Join(" ", outputs));
+            // Console.WriteLine();
         }
 
-        return outputs.ToHashSet().Count;
+        return this.Count(outputs);
+    }
+
+    private long Count(IEnumerable<(long min, long max)> intervals)
+    {
+        var result = 0L;
+
+        foreach (var interval in intervals)
+        {
+            result += interval.max - interval.min + 1;
+        }
+
+        return result;
+    }
+
+    private IEnumerable<(long min, long max)> ConsolidateIntervals(IEnumerable<(long min, long max)> intervals)
+    {
+        var list = intervals
+            .Select(FixInterval)
+            .OrderBy(x => x)
+            .ToList();
+
+        for (var i = list.Count - 1; i > 0; i--)
+        {
+            if (list[i - 1].max >= list[i].min - 1)
+            {
+                var min = list[i - 1].min;
+                var max = list[i].max;
+                list.RemoveAt(i);
+                list[i - 1] = (min, max);
+            }
+        }
+
+        return list;
+    }
+
+    private static (long min, long max) FixInterval((long min, long max) interval)
+    {
+        return (Math.Min(interval.min, interval.max), Math.Max(interval.min, interval.max));
     }
 
     private enum InstructionType
@@ -96,18 +136,69 @@ public class Day11
                 || (this.ConditionType == ConditionType.GreaterThan && input > this.ConditionValue);
         }
 
-        public IEnumerable<long> WhatProduces(IEnumerable<long> outputs)
+        public IEnumerable<(long min, long max)> WhatProduces(IEnumerable<(long min, long max)> outputs)
         {
             return this.InstructionType switch
             {
-                InstructionType.Add => outputs.Select(x => x - this.Value),
-                InstructionType.AddIf => outputs.Select(x => x - this.Value).Where(this.MatchesCondition)
-                    .Concat(outputs.Where(x => !this.MatchesCondition(x))),
-                InstructionType.Subtract => outputs.Select(x => this.Value - x),
-                InstructionType.SubtractIf => outputs.Select(x => this.Value - x).Where(this.MatchesCondition)
-                    .Concat(outputs.Where(x => !this.MatchesCondition(x))),
+                InstructionType.Add or InstructionType.Subtract => outputs.Select(x => (this.ReverseUnconditionalEval(x.min), ReverseUnconditionalEval(x.max))),
+                InstructionType.AddIf or InstructionType.SubtractIf => outputs.SelectMany(x => this.HandleReverseIf(x)),
                 _ => throw new InvalidOperationException("unknown instruction: " + this),
             };
+        }
+
+        private long ReverseUnconditionalEval(long x)
+        {
+            return this.InstructionType switch
+            {
+                InstructionType.Add or InstructionType.AddIf => x - this.Value,
+                InstructionType.Subtract or InstructionType.SubtractIf => this.Value - x,
+                _ => throw new InvalidOperationException("unknown instruction: " + this),
+            };
+        }
+
+        private IEnumerable<(long min, long max)> HandleReverseIf((long min, long max) x)
+        {
+            var minMatchesCondition = this.MatchesCondition(x.min);
+
+            if (minMatchesCondition != this.MatchesCondition(x.max))
+            {
+                if (!minMatchesCondition)
+                {
+                    yield return (x.min, this.ConditionValue);
+                } 
+                else
+                {
+                    yield return (this.ConditionValue, x.max);
+                }
+            } 
+            else
+            {
+                if (!minMatchesCondition)
+                {
+                    yield return x;
+                }
+            }
+
+            var transformedMinMatchesCondition = this.MatchesCondition(this.ReverseUnconditionalEval(x.min));
+
+            if (transformedMinMatchesCondition != this.MatchesCondition(this.ReverseUnconditionalEval(x.max)))
+            {
+                if (transformedMinMatchesCondition)
+                {
+                    yield return (this.ReverseUnconditionalEval(x.min), this.ReverseUnconditionalEval(this.ConditionValue));
+                } 
+                else
+                {
+                    yield return (this.ReverseUnconditionalEval(this.ConditionValue), this.ReverseUnconditionalEval(x.max));
+                }
+            }
+            else
+            {
+                if (transformedMinMatchesCondition)
+                {
+                    yield return (this.ReverseUnconditionalEval(x.min), this.ReverseUnconditionalEval(x.max));
+                }
+            }
         }
 
         public override string ToString()
