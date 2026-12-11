@@ -77,8 +77,8 @@ public class Day11
         {
             if (list[i - 1].max >= list[i].min - 1)
             {
-                var min = list[i - 1].min;
-                var max = list[i].max;
+                var min = Math.Min(list[i - 1].min, list[i].min);
+                var max = Math.Max(list[i - 1].max, list[i].max);
                 list.RemoveAt(i);
                 list[i - 1] = (min, max);
             }
@@ -179,25 +179,23 @@ public class Day11
                 }
             }
 
-            var transformedMinMatchesCondition = this.MatchesCondition(this.ReverseUnconditionalEval(x.min));
+            var transformedMin = this.ReverseUnconditionalEval(x.min);
+            var transformedMax = this.ReverseUnconditionalEval(x.max);
+            var lo = Math.Min(transformedMin, transformedMax);
+            var hi = Math.Max(transformedMin, transformedMax);
 
-            if (transformedMinMatchesCondition != this.MatchesCondition(this.ReverseUnconditionalEval(x.max)))
+            if (this.ConditionType == ConditionType.LessThan)
             {
-                if (transformedMinMatchesCondition)
-                {
-                    yield return (this.ReverseUnconditionalEval(x.min), this.ReverseUnconditionalEval(this.ConditionValue));
-                } 
-                else
-                {
-                    yield return (this.ReverseUnconditionalEval(this.ConditionValue), this.ReverseUnconditionalEval(x.max));
-                }
+                hi = Math.Min(hi, this.ConditionValue - 1);
             }
             else
             {
-                if (transformedMinMatchesCondition)
-                {
-                    yield return (this.ReverseUnconditionalEval(x.min), this.ReverseUnconditionalEval(x.max));
-                }
+                lo = Math.Max(lo, this.ConditionValue + 1);
+            }
+
+            if (lo <= hi)
+            {
+                yield return (lo, hi);
             }
         }
 
