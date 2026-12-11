@@ -27,5 +27,8 @@
 //new Day9().Run1();
 //new Day9().Run2();
 
-new Day10().Run1();
-new Day10().Run2();
+//new Day10().Run1();
+//new Day10().Run2();
+
+new Day11().Run1();
+new Day11().Run2();
