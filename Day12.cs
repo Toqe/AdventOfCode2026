@@ -6,13 +6,13 @@ public class Day12
     {
         var demoInput = DataHelper.GetLines("day12demo.txt");
         var demoRooms = this.Parse(demoInput);
-        this.BuildRecursiveToMundaneDistances(demoRooms);
+        var demoResult = this.GetMinimumDistance(demoRooms['T'], demoRooms, 0);
+        Console.WriteLine("demo result = " + demoResult);
 
         var input = DataHelper.GetLines("day12.txt");
         var rooms = this.Parse(input);
-        this.BuildRecursiveToMundaneDistances(rooms);
-
-        Console.WriteLine();
+        var result = this.GetMinimumDistance(rooms['T'], rooms, 0);
+        Console.WriteLine("result = " + result);
     }
 
     public void Run2()
@@ -20,17 +20,9 @@ public class Day12
 
     }
 
-    private void BuildRecursiveToMundaneDistances(Dictionary<char, Room> rooms)
+    private long GetMinimumDistance(Room room, Dictionary<char, Room> rooms, int level)
     {
-        foreach (var room in rooms.Values)
-        {
-            this.BuildRecursiveToMundaneDistances(room, rooms);
-        }
-    }
-
-    private void BuildRecursiveToMundaneDistances(Room room, Dictionary<char, Room> rooms)
-    {
-        room.RecursiveToMundaneDistances = [];
+        Dictionary<(int x, int y, Position position), List<(int x, int y, Position position, int distance)>> result = [];
         var maxXY = room.Recursive.Length - 1;
 
         void Explore(int startX, int startY, Position startPosition)
@@ -106,14 +98,14 @@ public class Day12
 
                         if (nextOuterXY. x < 0 || nextOuterXY.y < 0 || nextOuterXY.x > maxXY || nextOuterXY.y > maxXY)
                         {
-                            room.RecursiveToMundaneDistances.TryAdd((startX, startY, startPosition), []);
+                            result.TryAdd((startX, startY, startPosition), []);
 
                             var finishPosition = nextPosition == Position.Left ? Position.Right
                                 : nextPosition == Position.Right ? Position.Left
                                 : nextPosition == Position.Up ? Position.Down
                                 : Position.Up;
 
-                            room.RecursiveToMundaneDistances[(startX, startY, startPosition)].Add((todo.x, todo.y, finishPosition, nextDistance - 1));
+                            result[(startX, startY, startPosition)].Add((todo.x, todo.y, finishPosition, nextDistance - 1));
                         }
                         else
                         {
@@ -131,6 +123,15 @@ public class Day12
             Explore(maxXY, i, Position.Right);
             Explore(i, maxXY, Position.Down);
         }
+
+        var resultItem = result
+            .Where(kv => kv.Key.x == 0 && kv.Key.position == Position.Left)
+            .SelectMany(x => x.Value)
+            .Where(v => v.x == maxXY && v.position == Position.Right)
+            .OrderByDescending(v => v.distance)
+            .FirstOrDefault();
+
+        return resultItem.distance;
     }
 
     private Dictionary<char, Room> Parse(string[] lines)
@@ -202,8 +203,6 @@ public class Day12
         public char[][] Recursive { get; set; }
 
         public char[][] Mundane { get; set; }
-
-        public Dictionary<(int x, int y, Position position), List<(int x, int y, Position position, int distance)>> RecursiveToMundaneDistances { get; set; }
 
         public Dictionary<(int x, int y), List<(int x, int y, int distance)>> MundaneDistances { get; set; }
 
