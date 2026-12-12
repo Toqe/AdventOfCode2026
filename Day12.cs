@@ -2,7 +2,7 @@ public class Day12
 {
     public void Run1()
     {
-        var recursionLevel = 1;
+        var recursionLevel = 8;
 
         var demoInput = DataHelper.GetLines("day12demo.txt");
         var demoRooms = this.Parse(demoInput);
@@ -17,7 +17,7 @@ public class Day12
 
     public void Run2()
     {
-
+        // done :D
     }
 
     private long GetMinimumDistance(Room room, Dictionary<char, Room> rooms, int recursionLevel)
@@ -35,6 +35,8 @@ public class Day12
         return resultItem.Distance;
     }
 
+    private readonly Dictionary<(Room room, int level), Dictionary<StartPosition, List<TargetPosition>>> cache = [];
+
     private
         Dictionary<StartPosition, List<TargetPosition>>
         GetDistances(
@@ -42,6 +44,11 @@ public class Day12
             Dictionary<char, Room> rooms,
             int recursionLevel)
     {
+        if (this.cache.TryGetValue((room, recursionLevel), out var cached))
+        {
+            return cached;
+        }
+
         Dictionary<StartPosition, List<TargetPosition>> result = [];
         var maxXY = room.Recursive.Length - 1;
 
@@ -54,7 +61,11 @@ public class Day12
             while (todos.Count > 0)
             {
                 var todo = todos.Dequeue();
-                done.Add((todo.x, todo.y, todo.position));
+
+                if (!done.Add((todo.x, todo.y, todo.position)))
+                {
+                    continue;
+                }
 
                 var innerRoomName = room.Recursive[todo.y][todo.x];
                 var innerRoom = rooms[innerRoomName];
@@ -149,6 +160,8 @@ public class Day12
             Explore(maxXY, i, Position.Right);
             Explore(i, maxXY, Position.Down);
         }
+
+        this.cache[(room, recursionLevel)] = result;
 
         return result;
     }
